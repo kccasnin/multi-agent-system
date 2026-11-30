@@ -1,5 +1,5 @@
 {
-  "name": "Lab 1.2 - Tools",
+  "name": "Lab 1.3 - ReAct Coder",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:20-bullseye",
   "features": {
     "ghcr.io/devcontainers/features/python:1": {

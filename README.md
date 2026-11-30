@@ -1,125 +1,146 @@
-# Lab 1.2 — Custom Tools: File I/O and Sandboxed Code Execution
+# Lab 1.3 – ReACT Agent
 
-**Module 1 · Section 3 | Build Autonomous Multi-Agent Systems · Saras AI Institute**
-
----
-
-## Objective
-
-Implement two reusable tools that the Coder Agent will use throughout the entire course:
-a file I/O tool and a sandboxed code executor.
-
-These tools are foundational. Every lab from 1.3 onwards depends on them working correctly.
+**Module 1 · Section 4 · Build Autonomous Multi-Agent Systems**
+Saras AI Institute
 
 ---
 
-## What you implement
+## What you will build
 
-You write code in exactly two files:
+A working ReACT (Reasoning + Acting) agent that solves multi-step coding
+tasks end-to-end.  The agent ties together the memory system from Lab 1.1
+and the tools from Lab 1.2 into a continuous loop:
 
-| File | Functions to implement |
-|---|---|
-| `tools/file_io.py` | `read_file(path)` and `write_file(path, content)` |
-| `tools/code_executor.py` | `exec_python(path, timeout)` |
+```
+Sense → Think → Act → Remember → repeat
+```
 
-**Do not modify** `schemas.py`, `agent.py`, or `llm_client.py`.
+At the end of this lab you will have a Coder Agent that can accept a
+natural-language coding task, plan and execute it across multiple tool
+calls, and return structured output — the first building block of the
+Week 1 capstone deliverable.
 
 ---
 
-## API access
+## Repo layout
 
-All LLM calls are routed through Helicone. You do not need an OpenAI key.
-In GitHub Codespaces the `HELICONE_API_KEY` is injected automatically.
-
-If running locally outside Codespaces:
-```bash
-cp .env.example .env
-# Ask your instructor for the key value, then add it to .env
+```
+lab-1.3-react-agent/
+├── agent.py          ← YOUR WORK.  Three functions to implement.
+├── llm_client.py     ← Pre-provided. Do not modify.
+├── memory.py         ← Pre-provided. Do not modify.
+├── tools.py          ← Pre-provided. Do not modify.
+├── requirements.txt
+├── tests/
+│   └── test_agent.py ← Run with: pytest tests/
+└── workspace/        ← Created at runtime. The agent's sandbox.
 ```
 
 ---
 
-## Step-by-step
+## Your task
 
-### 1. Read the schemas first
+Open `agent.py`.  You will implement exactly **three functions**:
 
-Open `schemas.py` and read the three tool definitions.
+### 1. `build_system_prompt(semantic_memory, task) → str`
 
-The parameter names in the JSON schemas (`path`, `content`, `timeout`) are the exact
-names the LLM will send in its tool calls. Your handler function signatures must
-match them — a mismatch causes a silent failure that is difficult to debug.
+Retrieves relevant memories from the vector store and appends them to
+the base system prompt so the agent can recall facts from previous runs.
 
-### 2. Implement `tools/file_io.py`
+### 2. `parse_llm_response(response_text) → dict`
 
-Read the docstrings for `read_file` and `write_file` carefully.
-The hints section in each docstring tells you which standard-library functions to use
-and which edge cases to handle.
+Parses the LLM's raw text output into a structured dict.  The LLM
+responds in one of two formats:
 
-Both functions must:
-- Accept the parameter names from `schemas.py` exactly
-- Never raise — always return a descriptive string on failure
-- Work as pure Python functions (no LLM involved)
-
-### 3. Implement `tools/code_executor.py`
-
-Read the docstring for `exec_python`.
-
-The executor must use `subprocess.run` (not `exec()` or `eval()`) so that:
-- Infinite loops are killed by the timeout
-- Crashes in student scripts cannot crash the agent
-
-### 4. Run the unit tests
-
-```bash
-pytest tests/test_file_io.py -v
-pytest tests/test_code_executor.py -v
+**Format A — tool call:**
+```
+Thought: I need to write the function first.
+Action: write_file
+Action Input: {"path": "utils.py", "content": "def foo(): ..."}
 ```
 
-All tests must pass before you move on. If a test fails, read the failure message —
-it tells you exactly which contract your implementation is breaking.
+**Format B — final answer:**
+```
+Thought: The task is complete.
+FINAL ANSWER: workspace/utils.py contains the completed function.
+```
 
-### 5. Run the integration demo
+### 3. `run_agent(task) → AgentResult`
+
+The main loop.  Calls the LLM, parses its response, dispatches tool
+calls, records observations, and repeats until the agent signals it is
+done or the iteration limit is reached.
+
+Read the docstrings in `agent.py` carefully — they contain step-by-step
+hints for each function.
+
+---
+
+## Running the agent
 
 ```bash
 python agent.py
 ```
 
-Watch the agent write a Python script, execute it, and report the result in one loop.
-The tool call log is printed for every iteration — if something goes wrong,
-the error string your tool returns is what the agent uses to self-correct.
+The default `DEMO_TASK` at the bottom of `agent.py` asks the agent to
+write and test a `word_frequency` function.  Replace it with any coding
+task you like.
 
 ---
 
-## Success criterion
+## Running the tests
 
-> The agent writes a Python file, executes it, reads or reports the output,
-> and terminates with a DONE summary — all in one agentic loop with no
-> unhandled exceptions.
+```bash
+# Fast (no LLM calls — mocked):
+pytest tests/
 
----
+# End-to-end (real LLM calls — slow and costs tokens):
+pytest tests/ --run-llm
+```
 
-## Common errors
-
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| Agent loops forever | Tool returns `""` on failure | Always return a non-empty error string |
-| `KeyError` in dispatch | Parameter name mismatch | Check `schemas.py` — match exactly |
-| `TimeoutExpired` propagates | Exception not caught | Catch `subprocess.TimeoutExpired` explicitly |
-| Nested path write fails | Parent dirs not created | Use `os.makedirs(..., exist_ok=True)` |
-| Agent calls wrong tool | Schema description unclear | Read schema descriptions in `schemas.py` |
+All 18 mocked tests should pass before you run the full end-to-end test.
 
 ---
 
-## Academic integrity
+## Success criteria
 
-Implement the functions yourself. The course notes, official Python docs,
-and discussions with peers are all fair game.
+Your implementation passes when:
 
-The tests define the contract — reading and understanding them is part of the exercise.
+1. `pytest tests/` reports **all mocked tests passing** with no errors.
+2. `python agent.py` produces a `FINAL ANSWER` for the default task
+   within 10 iterations.
+3. `workspace/word_frequency.py` exists after the run and contains a
+   `def word_frequency` function definition.
 
 ---
 
-## What's next
+## The ReACT format in detail
 
-Once `agent.py` runs successfully, your tools are ready for **Lab 1.3**, where you
-assemble them into a full ReACT loop. The same `tools/` package is imported unchanged.
+The agent communicates with the LLM using plain text, not native
+function-calling.  Each LLM response must contain:
+
+| Field          | Format A (tool call)    | Format B (final answer) |
+|----------------|-------------------------|-------------------------|
+| `Thought:`     | Required                | Required                |
+| `Action:`      | Tool name               | —                       |
+| `Action Input:`| JSON object             | —                       |
+| `FINAL ANSWER:`| —                       | The deliverable         |
+
+After each tool call, the agent appends the tool's result as:
+
+```
+OBSERVATION: <tool result>
+```
+
+This observation becomes part of the next LLM input, closing the loop.
+
+---
+
+## Common mistakes to avoid
+
+| Mistake | Fix |
+|---|---|
+| `Action Input` is not valid JSON | `parse_llm_response` should return a `parse_error` key, not raise |
+| Loop never terminates | Always check for `FINAL ANSWER` first; enforce `MAX_ITERATIONS` |
+| Same action repeated | The loop guard catches this, but also check: is the observation being added to the buffer? |
+| Memory block added even when empty | Check `semantic_memory.count() == 0` before calling `.retrieve()` |
